@@ -230,9 +230,13 @@ def create_html_report(offers, product_title, webcode, discount):
     # Finde die besten Preise für neue und Ausstellungsstücke
     best_new_price = None
     best_display_price = None
+    best_bundle_price = None
     
     for offer in offers:
         if offer['online_stock'] > 0:  # Nur versandfähige Artikel
+            if offer.get('bundle_price'):
+                if best_bundle_price is None or offer['bundle_price'] < best_bundle_price['bundle_price']:
+                    best_bundle_price = offer
             if offer['on_display']:
                 if best_display_price is None or offer['total_price'] < best_display_price['total_price']:
                     best_display_price = offer
@@ -419,6 +423,12 @@ def create_html_report(offers, product_title, webcode, discount):
                         Ausstellungsstück: {format_price(best_display_price['total_price'])} bei <a href="{best_display_price['url']}" target="_blank">expert {best_display_price['store_name']}</a>
                     </div>
         '''
+    if best_bundle_price:
+        html_content += f'''
+                    <div class="best-price-item">
+                        Bundle-Preis: {format_price(best_bundle_price['bundle_price'])} bei <a href="{best_bundle_price['url']}" target="_blank">expert {best_bundle_price['store_name']}</a>
+                    </div>
+        '''
     
     html_content += '''
                 </div>
@@ -429,6 +439,7 @@ def create_html_report(offers, product_title, webcode, discount):
                     <tr>
                         <th>Filiale</th>
                         <th>Preis</th>
+                        <th>Bundle-Preis</th>
                         <th>Versand</th>
                         <th>Gesamtpreis</th>
                         <th>Verfügbarkeit</th>
@@ -443,11 +454,13 @@ def create_html_report(offers, product_title, webcode, discount):
                 availability += f'<br><span class="offline">Lokal verfügbar ({offer["stock"]}x)</span>'
                 
         display_class = ' class="display-item"' if offer["on_display"] else ''
+        bundle_price_display = format_price(offer['bundle_price']) if offer.get('bundle_price') else "-"
         html_content += f'''
                     <tr{display_class}>
                         <td><a href="{offer['url']}" target="_blank">{offer['store_name']}</a></td>
                         <td class="price">{format_price(offer['price'])}</td>
-                        <td class="shipping">{format_price(offer['shipping'], is_shipping=True, has_online_stock=offer['online_stock'] > 0)}</td>
+                        <td class="price">{bundle_price_display}</td>
+                        <td class="shipping">{format_price(offer['shipping'], is_shipping=True, has_online_stock=offer['online_stock'] >. 0)}</td>
                         <td class="total-price">{format_price(offer['total_price'])}</td>
                         <td class="availability">{availability}</td>
                     </tr>
@@ -687,7 +700,10 @@ def process_branch(branch):
 
         # Preis, Versand und Gesamtpreis berechnen
         price = round(float(product_data["price"]["bruttoPrice"]) - discount, 2)
-        
+        bundle_price = product_data["price"].get("bundlePrice")
+        if bundle_price:
+            bundle_price = round(float(bundle_price) - discount, 2)
+
         # Versandkosten nur bei Online-Verfügbarkeit
         if product_data["price"].get("onlineStock", 0) > 0:
             shipping = round(float(product_data["price"]["shipmentArray"][0]["shipmentBruttoPrice"]), 2)
@@ -700,6 +716,7 @@ def process_branch(branch):
         branch_offer = {
             "url": final_url,
             "price": price,
+            "bundle_price": bundle_price,
             "shipping": shipping,
             "total_price": total_price,
             "store": expert_id,
